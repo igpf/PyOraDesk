@@ -24,7 +24,7 @@ A single-file desktop app (`pyOraDesk.py`, Python + Tkinter) for running SQL aga
 
 ## Requirements
 
-- Python 3.8 or newer. On Windows, Tkinter comes with the standard python.org installer.
+- Python 3.10 or newer, 64-bit (current `oracledb` releases need 3.10+). Tkinter is part of Python itself, not a pip package.
 - Packages:
 
   ```
@@ -36,6 +36,24 @@ A single-file desktop app (`pyOraDesk.py`, Python + Tkinter) for running SQL aga
   | `oracledb` | Oracle driver                                 | Required. Thin mode by default, no Oracle client needed                                                                  |
   | `keyring`  | Saves passwords to Windows Credential Manager | Optional. Without it (or with no usable backend), profiles still save, passwords don't, and the checkbox is disabled    |
   | `tksheet`  | Results and data grids                        | Required. Pinned below 8 because its API changes between major versions. If missing, the app shows the install command and exits |
+
+### Installing on Windows (quick version)
+
+1. **Install Python** from [python.org/downloads](https://www.python.org/downloads/windows/) (3.12 or 3.13, *Windows installer 64-bit*). In the installer, keep **tcl/tk and IDLE** ticked (that is Tkinter; it's on by default) and tick **Add python.exe to PATH**.
+   - Already have Python? Check Tkinter with `py -m tkinter`. A small test window means it's there. If you get `No module named tkinter`, re-run the installer, choose **Modify**, and tick **tcl/tk and IDLE**. You can't `pip install` Tkinter.
+2. **Install the packages** in a Command Prompt in the project folder. A virtual environment is optional but keeps things tidy:
+
+   ```
+   cd C:\DEVELOP\PyOraDesk
+   py -m venv .venv
+   .venv\Scripts\activate
+   py -m pip install --upgrade pip
+   py -m pip install oracledb keyring "tksheet>=7,<8"
+   ```
+
+3. **Run it:** `py pyOraDesk.py` (with the venv activated).
+
+Nothing else is needed for Oracle 12.1 or newer: `oracledb` thin mode talks to the database directly, with no Oracle Client, no `tnsnames.ora` and no environment variables. `keyring` uses Windows Credential Manager out of the box. The only extra is Oracle Instant Client for Oracle 11g and older (see below). To use **TNS aliases** instead of `host:port/service`, set `TNS_ADMIN` to the folder that holds your `tnsnames.ora`.
 
 ### Oracle versions older than 12.1
 
