@@ -1,8 +1,8 @@
 """
-Oracle Query Tool - Tkinter GUI for browsing and querying Oracle.
+PyOraDesk - Tkinter GUI for browsing and querying Oracle.
 
     pip install oracledb keyring "tksheet>=7,<8"
-    python oracle_query_tool.py
+    python pyOraDesk.py
 
 Saved profiles: user/DSN/thick settings in %APPDATA%\\OracleQueryTool\\profiles.json;
 passwords (optional) in Windows Credential Manager via `keyring`, never on disk
@@ -1629,7 +1629,7 @@ class SqlWorksheet(ttk.Frame):
 class OracleQueryApp(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title("Oracle Query Tool")
+        self.title("PyOraDesk")
         self.settings = SettingsStore()
         self._restore_geometry()
         self.minsize(900, 550)
