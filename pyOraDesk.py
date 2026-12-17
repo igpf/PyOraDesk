@@ -38,11 +38,14 @@ import datetime
 import decimal
 import json
 import os
+import platform
 import queue
 import re
+import sys
 import threading
 import time
 import tkinter as tk
+import webbrowser
 from pathlib import Path
 from tkinter import ttk, messagebox, filedialog
 
@@ -85,7 +88,25 @@ except Exception:                       # not installed or no usable backend
     keyring = None
     KEYRING_OK = False
 
-APP_NAME = "OracleQueryTool"
+APP_NAME = "OracleQueryTool"   # settings folder + keyring service: never change
+
+APP_TITLE = "PyOraDesk"
+APP_AUTHOR = "Ivan Perez"
+APP_URL = "https://github.com/igpf/pyOraDesk"
+APP_LICENSE = "MIT License"
+
+# Version and build date are stamped in at build time: packaging/pyOraDesk.spec
+# generates a _build_info module from the PYORADESK_VERSION environment variable
+# (set by packaging/build.ps1 -Version and by the release workflow from the git
+# tag). Running from source there is no stamp, so the app reports "dev".
+try:
+    from _build_info import VERSION as APP_VERSION, BUILD_DATE
+except ImportError:
+    APP_VERSION, BUILD_DATE = "dev", None
+
+# App icon: next to the exe's runtime files when frozen (PyInstaller puts data
+# in sys._MEIPASS), in packaging/ when running from source.
+ICON_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent / "packaging"))
 
 PAGE_SIZE = 500                 # rows per page in data grids
 WORKSHEET_MAX_ROWS = 1000       # cap for ad-hoc worksheet queries
@@ -1629,7 +1650,8 @@ class SqlWorksheet(ttk.Frame):
 class OracleQueryApp(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title("PyOraDesk")
+        self.title(f"{APP_TITLE} {APP_VERSION}")
+        self._set_icon()
         self.settings = SettingsStore()
         self._restore_geometry()
         self.minsize(900, 550)
@@ -1678,6 +1700,17 @@ class OracleQueryApp(tk.Tk):
         if not KEYRING_OK:
             self.set_status("Not connected — passwords can't be saved: pip install keyring")
 
+    def _set_icon(self):
+        try:
+            if sys.platform == "win32":
+                # .ico holds 16..256 px; default= applies it to every Toplevel too
+                self.iconbitmap(default=str(ICON_DIR / "pyoradesk.ico"))
+            else:
+                self._icon_img = tk.PhotoImage(file=str(ICON_DIR / "pyoradesk.png"))
+                self.iconphoto(True, self._icon_img)
+        except (tk.TclError, OSError):
+            pass                        # missing icon file is cosmetic, never fatal
+
     # ---- menu / panels
     def _build_menu(self):
         mb = tk.Menu(self, tearoff=0)
@@ -1691,7 +1724,57 @@ class OracleQueryApp(tk.Tk):
         view.add_separator()
         view.add_command(label="Reset layout", command=self.reset_layout)
         mb.add_cascade(label="View", menu=view)
+        helpm = tk.Menu(mb, tearoff=0)
+        helpm.add_command(label="Project page on GitHub", command=lambda: webbrowser.open(APP_URL))
+        helpm.add_separator()
+        helpm.add_command(label=f"About {APP_TITLE}", command=self.show_about)
+        mb.add_cascade(label="Help", menu=helpm)
         self.config(menu=mb)
+
+    def show_about(self):
+        if getattr(self, "_about", None) and self._about.winfo_exists():
+            self._about.lift()
+            return
+        top = self._about = tk.Toplevel(self)
+        top.title(f"About {APP_TITLE}")
+        top.resizable(False, False)
+        top.transient(self)
+        frm = ttk.Frame(top, padding=(24, 18))
+        frm.pack(fill="both", expand=True)
+
+        ttk.Label(frm, text=APP_TITLE, font=("Segoe UI", 16, "bold")).pack(anchor="w")
+        ttk.Label(frm, text="Oracle browser and SQL worksheet").pack(anchor="w", pady=(0, 10))
+
+        built = BUILD_DATE or "running from source"
+        info = ttk.Frame(frm)
+        info.pack(anchor="w", fill="x")
+        rows = [("Version", APP_VERSION), ("Build date", built),
+                ("Author", APP_AUTHOR), ("License", APP_LICENSE)]
+        for r, (k, v) in enumerate(rows):
+            ttk.Label(info, text=k + ":").grid(row=r, column=0, sticky="w", padx=(0, 12))
+            ttk.Label(info, text=v).grid(row=r, column=1, sticky="w")
+        r = len(rows)
+        ttk.Label(info, text="GitHub:").grid(row=r, column=0, sticky="w", padx=(0, 12))
+        link = tk.Label(info, text=APP_URL, fg="#0066CC", cursor="hand2",
+                        font=("Segoe UI", 9, "underline"))
+        link.grid(row=r, column=1, sticky="w")
+        link.bind("<Button-1>", lambda e: webbrowser.open(APP_URL))
+
+        # Library versions: what people need to paste into a bug report.
+        libs = (f"Python {platform.python_version()} · oracledb {oracledb.__version__}"
+                f" · tksheet {getattr(tksheet, '__version__', '?')}")
+        ttk.Label(frm, text=libs, foreground="#666666").pack(anchor="w", pady=(12, 0))
+
+        ttk.Button(frm, text="Close", command=top.destroy).pack(anchor="e", pady=(14, 0))
+        top.bind("<Escape>", lambda e: top.destroy())
+        top.bind("<Return>", lambda e: top.destroy())
+
+        top.update_idletasks()      # centre over the main window
+        x = self.winfo_rootx() + (self.winfo_width() - top.winfo_width()) // 2
+        y = self.winfo_rooty() + (self.winfo_height() - top.winfo_height()) // 3
+        top.geometry(f"+{max(x, 0)}+{max(y, 0)}")
+        top.grab_set()
+        top.focus_set()
 
     def toggle_browser(self, show=None):
         show = (not self.browser_shown) if show is None else show
@@ -2086,8 +2169,16 @@ class OracleQueryApp(tk.Tk):
 
 
 if __name__ == "__main__":
+    if sys.platform == "win32":
+        # Own taskbar identity, so Windows shows our icon instead of python.exe's
+        # when running from source (harmless for the frozen exe).
+        try:
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("PyOraDesk")
+        except Exception:
+            pass
     if tksheet is None:
         r = tk.Tk(); r.withdraw()
         messagebox.showerror("Missing package", 'tksheet is required:\n\npip install "tksheet>=7,<8"')
         raise SystemExit(1)
-    OracleQueryApp().mainloop()
+    OracleQueryApp().mainloop()

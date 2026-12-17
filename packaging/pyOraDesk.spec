@@ -12,12 +12,29 @@
 # Paths below are relative to this spec file (SPECPATH), so the build works from
 # any current directory.
 
+import datetime
+import os
+import tempfile
 from pathlib import Path
 
 from PyInstaller.utils.hooks import collect_submodules, copy_metadata
 
 ROOT = Path(SPECPATH).parent            # repo root (spec lives in packaging\)
-ICON = ROOT / "packaging" / "pyoradesk.ico"   # optional; used only if present
+ICON = ROOT / "packaging" / "pyoradesk.ico"   # exe icon (Explorer, shortcuts)
+
+# ---- version stamp ----------------------------------------------------------
+# The ONE place the version comes from: env var PYORADESK_VERSION (build.ps1
+# -Version, or the git tag in the release workflow). We generate a tiny
+# _build_info module in a temp folder and put it on the import path for this
+# build only, so the source tree never holds a stale version and running
+# pyOraDesk.py from source still reports "dev".
+APP_VERSION = os.environ.get("PYORADESK_VERSION", "0.0.0-local")
+BUILD_DATE = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
+_stamp_dir = Path(tempfile.mkdtemp(prefix="pyoradesk-stamp-"))
+(_stamp_dir / "_build_info.py").write_text(
+    f"VERSION = {APP_VERSION!r}\nBUILD_DATE = {BUILD_DATE!r}\n", encoding="utf-8"
+)
+print(f"PyOraDesk version {APP_VERSION}, build date {BUILD_DATE}")
 
 # python-oracledb is a compiled (Cython) package; thin mode imports some of its
 # own modules dynamically. Collect them all, except the optional cloud-config
@@ -38,11 +55,15 @@ hiddenimports += collect_submodules("cryptography")
 # metadata the frozen app silently falls back to the "fail" backend and
 # passwords stop being saved.
 hiddenimports += collect_submodules("keyring.backends")
+hiddenimports += ["_build_info"]
 datas = copy_metadata("keyring")
+# App icon files, loaded at runtime by the Tk window (title bar, taskbar, dialogs).
+datas += [(str(ROOT / "packaging" / "pyoradesk.ico"), "."),
+          (str(ROOT / "packaging" / "pyoradesk.png"), ".")]
 
 a = Analysis(
     [str(ROOT / "pyOraDesk.py")],
-    pathex=[str(ROOT)],
+    pathex=[str(ROOT), str(_stamp_dir)],
     binaries=[],
     datas=datas,
     hiddenimports=hiddenimports,

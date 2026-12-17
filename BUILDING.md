@@ -23,12 +23,18 @@ Uninstalling never removes `%APPDATA%\OracleQueryTool\` (profiles, history, sett
 | `packaging/pyOraDesk.spec` | PyInstaller recipe |
 | `packaging/installer.iss` | Inno Setup recipe (commented for NSIS users) |
 | `packaging/build.ps1` | Local build: venv, PyInstaller, zip, installer |
+| `packaging/Find-Iscc.ps1` | Locates ISCC.exe (Inno Setup 6 or 7) for the build and CI |
 | `.github/workflows/release.yml` | CI build and GitHub Release on a version tag |
-| `packaging/pyoradesk.ico` | *Optional.* If present, used for the exe and setup icon |
+| `packaging/pyoradesk.ico`, `.png` | App icon: exe, setup.exe, window and taskbar |
+| `packaging/make_icon.py` | Regenerates the icon files (needs Pillow; dev only) |
+
+## Version number and build date
+
+There is one source for the version: the `PYORADESK_VERSION` environment variable at build time. `build.ps1 -Version 1.2.0` sets it, and the release workflow sets it from the tag (`v1.2.0` becomes `1.2.0`). The spec turns it into a small generated `_build_info` module with that version and the UTC build date, which the app shows in the title bar and in *Help > About*. The module lives in a temp folder, never in the repo, so running `pyOraDesk.py` from source shows version `dev`. Don't hard-code a version anywhere else.
 
 ## Build locally (Windows)
 
-Prerequisites: Python 3.12+ (64-bit) and, for the installer, [Inno Setup 6](https://jrsoftware.org/isdl.php) (`winget install JRSoftware.InnoSetup`).
+Prerequisites: Python 3.12+ (64-bit) and, for the installer, [Inno Setup](https://jrsoftware.org/isdl.php) 6 or 7 (`winget install JRSoftware.InnoSetup`).
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File packaging\build.ps1 -Version 1.0.0
@@ -41,7 +47,7 @@ Without the script:
 ```powershell
 py -m pip install -r requirements.txt -r packaging\requirements-build.txt
 py -m PyInstaller --noconfirm --clean packaging\pyOraDesk.spec
-"C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DAppVersion=1.0.0 packaging\installer.iss
+& (packaging\Find-Iscc.ps1) /DAppVersion=1.0.0 packaging\installer.iss
 ```
 
 ## Release via GitHub Actions

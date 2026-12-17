@@ -1,8 +1,9 @@
 ; =============================================================================
-;  PyOraDesk - Inno Setup 6 script
+;  PyOraDesk - Inno Setup script (works with Inno Setup 6 and 7)
 ;
 ;  Build (after PyInstaller has produced dist\PyOraDesk\):
-;      "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DAppVersion=1.2.3 packaging\installer.iss
+;      packaging\build.ps1 -Version 1.2.3      (finds ISCC.exe for you), or
+;      "<Inno Setup folder>\ISCC.exe" /DAppVersion=1.2.3 packaging\installer.iss
 ;  Output:
 ;      dist\installer\PyOraDesk-1.2.3-setup.exe
 ;
@@ -37,14 +38,13 @@
 ; AppVersion normally comes from the command line (/DAppVersion=...), which the
 ; GitHub workflow sets from the git tag. This default is only for local test builds.
 #ifndef AppVersion
-  #define AppVersion "0.0.0-dev"
+  #define AppVersion "0.1.1"
 #endif
 
 #define AppName      "PyOraDesk"
 #define AppExeName   "PyOraDesk.exe"
-; TODO: change publisher / URL once the GitHub repo exists.
-#define AppPublisher "PyOraDesk contributors"
-#define AppURL       "https://github.com/igpf/PyOraDesk"
+#define AppPublisher "Ivan Perez"
+#define AppURL       "https://github.com/igpf/pyOraDesk"
 ; Paths are relative to THIS .iss file (SourcePath), not the current directory.
 #define BuildDir     "..\dist\PyOraDesk"
 

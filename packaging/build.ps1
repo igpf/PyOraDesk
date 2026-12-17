@@ -1,5 +1,5 @@
 <#
-  Local build of PyOraDesk: portable folder, portable zip and (if Inno Setup 6
+  Local build of PyOraDesk: portable folder, portable zip and (if Inno Setup 6 or 7
   is installed) setup.exe. Produces UNSIGNED binaries - signing happens in the
   GitHub workflow.
 
@@ -30,6 +30,9 @@ $py = ".venv-build\Scripts\python.exe"
 if ($LASTEXITCODE) { throw "pip install failed" }
 
 # 2. PyInstaller one-folder build -> dist\PyOraDesk\
+#    The spec reads the version from this env var and stamps it (plus today's
+#    date) into the exe; Help > About and the title bar show it.
+$env:PYORADESK_VERSION = $Version
 & $py -m PyInstaller --noconfirm --clean packaging\pyOraDesk.spec
 if ($LASTEXITCODE) { throw "PyInstaller failed" }
 
@@ -41,16 +44,12 @@ Write-Host "Portable zip: $zip"
 
 # 4. Installer
 if ($SkipInstaller) { return }
-$iscc = @(
-    "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
-    "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
-    "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
-) | Where-Object { Test-Path $_ } | Select-Object -First 1
-
+$iscc = & "$PSScriptRoot\Find-Iscc.ps1"
 if (-not $iscc) {
-    Write-Warning "Inno Setup 6 not found - skipping setup.exe. Install it with: winget install JRSoftware.InnoSetup"
+    Write-Warning "Inno Setup (6 or 7) not found - skipping setup.exe. Install it with: winget install JRSoftware.InnoSetup"
     return
 }
+Write-Host "Using $iscc"
 & $iscc "/DAppVersion=$Version" packaging\installer.iss
 if ($LASTEXITCODE) { throw "ISCC failed" }
 Write-Host "Installer: dist\installer\PyOraDesk-$Version-setup.exe"

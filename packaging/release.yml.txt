@@ -55,6 +55,8 @@ jobs:
           pip install -r requirements.txt -r packaging/requirements-build.txt
 
       - name: PyInstaller (one-folder)
+        env:
+          PYORADESK_VERSION: ${{ env.APP_VERSION }}   # stamped into Help > About and the title bar
         run: pyinstaller --noconfirm --clean packaging/pyOraDesk.spec
 
       # =====================================================================
@@ -128,16 +130,19 @@ jobs:
         shell: pwsh
         run: Compress-Archive -Path dist/PyOraDesk -DestinationPath "dist/PyOraDesk-$env:APP_VERSION-portable.zip"
 
-      - name: Install Inno Setup
+      - name: Install Inno Setup (if the runner image doesn't have it)
         shell: pwsh
         run: |
-          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
-            choco install innosetup -y --no-progress
-          }
+          if (-not (& packaging/Find-Iscc.ps1)) { choco install innosetup -y --no-progress }
 
       - name: Build installer
         shell: pwsh
-        run: '& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$env:APP_VERSION" packaging\installer.iss'
+        run: |
+          $iscc = & packaging/Find-Iscc.ps1
+          if (-not $iscc) { throw "ISCC.exe not found after install" }
+          Write-Host "Using $iscc"
+          & $iscc "/DAppVersion=$env:APP_VERSION" packaging\installer.iss
+          if ($LASTEXITCODE) { throw "ISCC failed with exit code $LASTEXITCODE" }
 
       # =====================================================================
       #  SIGNING, PART 2: sign the finished setup.exe
