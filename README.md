@@ -1,77 +1,122 @@
 # PyOraDesk
 
-A single-file desktop app (`pyOraDesk.py`, Python + Tkinter) for running SQL against Oracle databases, browsing schema objects, and viewing table data in a filterable, sortable grid. Built and tuned for Windows; it also starts on macOS/Linux (settings go to `~/.config`, passwords to the OS keyring).
+A free, open-source Windows desktop app for working with Oracle databases. You can run SQL, browse schema objects, and view table data in a grid that filters and sorts on the server. It is one Python file (`pyOraDesk.py`) built on Tkinter. The Windows download needs no Python and no Oracle Client.
 
-> **Status:** prototype. It has been tested with simulated database responses only. It has **not** yet been run against a real Oracle database or against the real Windows Credential Manager.
+**[Download the latest release](https://github.com/igpf/pyOraDesk/releases/latest)** · [Report an issue](https://github.com/igpf/pyOraDesk/issues) · MIT License
 
-> **Naming:** the window title is *PyOraDesk*, but settings still live in `%APPDATA%\OracleQueryTool\` and saved passwords are still stored under `OracleQueryTool` (`APP_NAME` in the code). Changing `APP_NAME` would orphan existing profiles and saved passwords, so do it deliberately (and migrate the folder) if at all.
+> **Status:** early release. Expect rough edges and please report them. Destructive SQL runs without confirmation, so read [Known limitations](#known-limitations-and-security-notes) before you point it at a production database.
 
 ---
 
 ## Screenshots
 
-**SQL Worksheet:** object browser on the left with a table drilled down to columns and constraints, a query with its results, and the history panel (the failed statement is shown in red).
+**SQL Worksheet:** the object browser on the left, with a table drilled down to its columns and constraints, plus a query with its results and the history panel (the failed statement is in red).
 
 ![SQL Worksheet with object browser, results and history](docs/screenshots/worksheet.png)
 
-**Data grid:** a table tab filtered to `COUNTRY = CA` and sorted server-side by `CREDIT_LIMIT` descending (▼ in the header), with `(null)` greyed out and numbers right-aligned.
+**Data grid:** a table tab filtered to `COUNTRY = CA` and sorted on the server by `CREDIT_LIMIT` descending (▼ in the header). `(null)` is greyed out and numbers are right-aligned.
 
 ![Table data grid with filter and sort](docs/screenshots/grid.png)
 
-<sub>Rendered from the real code with simulated database responses on Linux (Tk "clam" theme), so fonts and widgets look a little different from Windows. All names and figures are made up.</sub>
+<sub>Rendered from the real code with simulated database responses on Linux (Tk "clam" theme), so fonts and widgets look a little different on Windows. All names and figures are made up.</sub>
 
 ---
 
-## Requirements
+## Download and install (Windows)
 
-- Python 3.10 or newer, 64-bit (current `oracledb` releases need 3.10+). Tkinter is part of Python itself, not a pip package.
-- Packages:
+Requires Windows 10 or 11, 64-bit. Go to the [Releases page](https://github.com/igpf/pyOraDesk/releases/latest) and pick one of these:
 
-  ```
-  pip install oracledb keyring "tksheet>=7,<8"
-  ```
+| File | Use it when |
+|---|---|
+| `PyOraDesk-<version>-setup.exe` | You want a normal install with a Start menu entry and an uninstaller. |
+| `PyOraDesk-<version>-portable.zip` | You can't or don't want to install anything. |
+| `SHA256SUMS.txt` | You want to check that the download is intact (optional). |
 
-  | Package    | Why                                           | Notes                                                                                                                    |
-  | ---------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-  | `oracledb` | Oracle driver                                 | Required. Thin mode by default, no Oracle client needed                                                                  |
-  | `keyring`  | Saves passwords to Windows Credential Manager | Optional. Without it (or with no usable backend), profiles still save, passwords don't, and the checkbox is disabled    |
-  | `tksheet`  | Results and data grids                        | Required. Pinned below 8 because its API changes between major versions. If missing, the app shows the install command and exits |
+Neither option needs Python or an Oracle Client for Oracle 12.1 and newer. Oracle 11g and older still need [Instant Client](#oracle-versions-older-than-121).
 
-### Installing on Windows (quick version)
+### Installer (setup.exe)
 
-1. **Install Python** from [python.org/downloads](https://www.python.org/downloads/windows/) (3.12 or 3.13, *Windows installer 64-bit*). In the installer, keep **tcl/tk and IDLE** ticked (that is Tkinter; it's on by default) and tick **Add python.exe to PATH**.
-   - Already have Python? Check Tkinter with `py -m tkinter`. A small test window means it's there. If you get `No module named tkinter`, re-run the installer, choose **Modify**, and tick **tcl/tk and IDLE**. You can't `pip install` Tkinter.
-2. **Install the packages** in a Command Prompt in the project folder. A virtual environment is optional but keeps things tidy:
+- By default it installs **for the current user only**, with no admin prompt, into `%LOCALAPPDATA%\Programs\PyOraDesk`. The first page lets you pick **all users** instead (Program Files, needs admin).
+- It adds a Start menu shortcut, and a desktop icon if you tick that option.
+- **Upgrading:** run the newer setup.exe. It replaces the old version in place, and it offers to close PyOraDesk if it is running.
+- **Uninstalling:** *Settings > Apps > Installed apps > PyOraDesk > Uninstall*. Your profiles, history, settings and saved passwords are kept (see [Where data is stored](#where-data-is-stored)).
 
-   ```
-   cd C:\DEVELOP\PyOraDesk
-   py -m venv .venv
-   .venv\Scripts\activate
-   py -m pip install --upgrade pip
-   py -m pip install oracledb keyring "tksheet>=7,<8"
-   ```
+### Portable zip
 
-3. **Run it:** `py pyOraDesk.py` (with the venv activated).
+Unzip it anywhere, open the `PyOraDesk` folder, and run `PyOraDesk.exe`. Keep the `_internal` folder next to the exe because the app can't run without it. To remove the app, delete the folder. The portable copy shares profiles and saved passwords with an installed copy.
 
-Nothing else is needed for Oracle 12.1 or newer: `oracledb` thin mode talks to the database directly, with no Oracle Client, no `tnsnames.ora` and no environment variables. `keyring` uses Windows Credential Manager out of the box. The only extra is Oracle Instant Client for Oracle 11g and older (see below). To use **TNS aliases** instead of `host:port/service`, set `TNS_ADMIN` to the folder that holds your `tnsnames.ora`.
+### "Windows protected your PC" (SmartScreen)
+
+Release builds are **not code-signed yet**, so Windows SmartScreen shows a blue "Windows protected your PC" screen the first time you run the setup or the exe. Your browser may also say the file "isn't commonly downloaded". To go ahead:
+
+1. Click **More info**.
+2. Check that the file name is the one you downloaded from the Releases page, then click **Run anyway**.
+
+If you want to check the file first, compare its hash with `SHA256SUMS.txt` from the same release:
+
+```powershell
+Get-FileHash .\PyOraDesk-1.0.0-setup.exe -Algorithm SHA256
+```
+
+Some antivirus products flag unsigned PyInstaller apps by mistake. The build already uses one-folder mode without UPX to reduce this. If yours quarantines the file, please [open an issue](https://github.com/igpf/pyOraDesk/issues) and name the antivirus product.
 
 ### Oracle versions older than 12.1
 
-`oracledb` thin mode only connects to Oracle **12.1 or newer**. Against 11g and older you get a `DPY-3010` error. For those databases:
+`oracledb` thin mode only connects to Oracle **12.1 or newer**. On 11g and older you get a `DPY-3010` error. For those databases:
 
-1. Install [Oracle Instant Client](https://www.oracle.com/database/technologies/instant-client.html).
+1. Install [Oracle Instant Client](https://www.oracle.com/database/technologies/instant-client.html) (64-bit).
 2. In the connection bar, tick **Thick mode (Oracle < 12.1)** and enter the **Instant Client dir**.
-3. Do this **before the first connect** after starting the app. Thick mode is initialised once per process and can't be switched back to thin without restarting.
+3. Do this **before the first connect** after starting the app. Thick mode starts once per process and can't be switched back to thin without restarting.
 
-To default to thick mode, set `THICK_MODE_LIB_DIR` near the top of `pyOraDesk.py` (e.g. `r"C:\oracle\instantclient_21_13"`).
+When running from source, you can make thick mode the default by setting `THICK_MODE_LIB_DIR` near the top of `pyOraDesk.py` (e.g. `r"C:\oracle\instantclient_21_13"`).
 
-## Running
+## Getting started
 
+Enter a user, a password and a DSN (`host:port/service` or a TNS alias; the default is `localhost:1521/ORCLPDB1`). Then click **Connect** or press **Enter** in the password box. The status bar shows the Oracle version and whether you are in thin or thick mode. **Save profile** remembers the connection, and the app loads the last profile you used when it starts.
+
+To use **TNS aliases** instead of `host:port/service`, set the `TNS_ADMIN` environment variable to the folder that holds your `tnsnames.ora`.
+
+---
+
+## Running from source
+
+Use this route if you want to change the code or run on macOS/Linux, where settings go to `~/.config` and passwords to the OS keyring.
+
+- Python 3.10 or newer, 64-bit (current `oracledb` releases need 3.10+). Tkinter is part of Python itself, not a pip package.
+- Packages (listed in `requirements.txt`):
+
+  | Package    | Why                                           | Notes                                                                                                                             |
+  | ---------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+  | `oracledb` | Oracle driver                                 | Required. Thin mode by default, no Oracle Client needed                                                                           |
+  | `keyring`  | Saves passwords to Windows Credential Manager | Optional. Without it (or with no usable backend), profiles still save but passwords don't, and the checkbox is disabled          |
+  | `tksheet`  | Results and data grids                        | Required. Pinned below 8 because its API changes between major versions. If it's missing, the app shows the install command and exits |
+
+On Windows:
+
+1. **Install Python** from [python.org/downloads](https://www.python.org/downloads/windows/) (3.12 or 3.13, *Windows installer 64-bit*). In the installer, keep **tcl/tk and IDLE** ticked (that is Tkinter, and it's on by default) and tick **Add python.exe to PATH**.
+   - Already have Python? Check Tkinter with `py -m tkinter`. A small test window means it's there. If you get `No module named tkinter`, re-run the installer, choose **Modify**, and tick **tcl/tk and IDLE**. You can't `pip install` Tkinter.
+2. **Get the code and install the packages** in a Command Prompt:
+
+   ```
+   git clone https://github.com/igpf/pyOraDesk.git
+   cd pyOraDesk
+   py -m venv .venv
+   .venv\Scripts\activate
+   py -m pip install --upgrade pip
+   py -m pip install -r requirements.txt
+   ```
+
+3. **Run it:** `py pyOraDesk.py` (with the venv activated). The title bar and *Help > About* show version `dev` when running from source.
+
+## Building the installer
+
+`packaging\build.ps1` builds the PyInstaller app folder, the portable zip and (if Inno Setup 6 or 7 is installed) the setup.exe:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File packaging\build.ps1 -Version 1.0.0
 ```
-python pyOraDesk.py
-```
 
-Enter a user, password and DSN (`host:port/service` or a TNS alias; the default is `localhost:1521/ORCLPDB1`), then **Connect** or press **Enter** in the password box. The status bar shows the Oracle version and whether you're in thin or thick mode. On startup the app loads the last profile you connected with or saved.
+The output goes to `dist\`. Local builds are unsigned. **[BUILDING.md](BUILDING.md)** covers the prerequisites, how the version and build date are stamped in, the GitHub Actions release workflow, code signing (SignPath Foundation or Azure), and the gotchas.
 
 ---
 
@@ -141,6 +186,8 @@ Left-hand tree, using its own second connection so it keeps working while a work
 - **Ctrl+Shift+H** toggles history (also the ▶ button or **View → History**).
 - History defaults to 30% of the editor row width, stored as a percentage so it survives window resizing.
 - **View → Reset layout** restores the default panel sizes and visibility.
+- **Help → Project page on GitHub** opens the repository. **Help → About PyOraDesk** shows the version, build date, author, licence and GitHub link, plus the Python, `oracledb` and `tksheet` versions. Please include that line when you report a bug.
+- The title bar shows the version, for example `PyOraDesk 1.0.0` (or `PyOraDesk dev` from source).
 - Window size and position are restored on startup and pulled back on-screen if a monitor was disconnected.
 
 ### Keyboard shortcuts
@@ -173,6 +220,10 @@ All files are in `%APPDATA%\OracleQueryTool\` (on macOS/Linux, `~/.config/Oracle
 
 Table, source and DDL tabs are not reopened on startup, since they need a live connection.
 
+**Uninstalling never deletes this data.** To remove everything, delete `%APPDATA%\OracleQueryTool\` and the `OracleQueryTool` entries in Credential Manager yourself.
+
+The folder and credential name are still `OracleQueryTool`, which was the app's original name. They are kept on purpose: renaming them would orphan everyone's saved profiles and passwords.
+
 ---
 
 ## Known limitations and security notes
@@ -188,4 +239,13 @@ Table, source and DDL tabs are not reopened on startup, since they need a live c
 - **Sorting on unindexed columns** of very large tables makes Oracle sort the whole table to return one page. Press **Esc** to cancel if it's slow.
 - **Other schemas' source and DDL** often show "not visible": `ALL_SOURCE` only returns code you have privileges on, and Show DDL usually needs `SELECT_CATALOG_ROLE`.
 - **Renaming a profile** by saving under a new name leaves the old profile and its password behind until you delete it.
-- **Not tested against a real Oracle database.** The dictionary queries (`ALL_OBJECTS`, `ALL_ARGUMENTS`, `ALL_CONSTRAINTS`, etc.), real Credential Manager, and the tab close icons under the Windows theme are all unverified.
+- **Unsigned builds.** Until code signing is set up, SmartScreen warns on first run and some antivirus products may flag the exe (see [above](#windows-protected-your-pc-smartscreen)).
+- **Windows-first.** The release builds are Windows x64 only. Running from source on macOS/Linux works but gets little testing.
+
+---
+
+## License
+
+PyOraDesk is released under the [MIT License](LICENSE). Copyright (c) 2026 Ivan Perez. You can use, copy, modify and redistribute it, including commercially, as long as the copyright and licence notice are kept. It comes with no warranty.
+
+The Windows builds bundle Python and third-party packages (`oracledb`, `keyring`, `tksheet`, `cryptography` and their dependencies). Each of these keeps its own licence.
