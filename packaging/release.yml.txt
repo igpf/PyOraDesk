@@ -1,0 +1,208 @@
+# Build PyOraDesk for Windows and attach setup.exe + portable zip to a GitHub Release.
+#
+# Trigger:  push a version tag     git tag v1.0.0 && git push origin v1.0.0
+#           or run it by hand from the Actions tab (no release is created then;
+#           grab the files from the run's artifacts).
+#
+# The release is created as a DRAFT: check it, then press "Publish" on GitHub.
+#
+# Code signing is switched by the repository variable SIGNING_PROVIDER
+# (Settings > Secrets and variables > Actions > Variables):
+#     (unset)    -> unsigned build (works today, users get SmartScreen warnings)
+#     signpath   -> SignPath Foundation (free for OSS, see BUILDING.md)
+#     azure      -> Azure Artifact Signing (paid, ~$10/month)
+
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write   # create the release
+  actions: read     # SignPath downloads the unsigned artifact from this run
+  id-token: write   # only used by the Azure OIDC login
+
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      SIGNING_PROVIDER: ${{ vars.SIGNING_PROVIDER }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            packaging/requirements-build.txt
+
+      - name: Work out version
+        shell: pwsh
+        run: |
+          $ref = "${{ github.ref_name }}"
+          if ("${{ github.ref_type }}" -eq "tag" -and $ref -like "v*") { $v = $ref.Substring(1) }
+          else { $v = "0.0.0-dev.${{ github.run_number }}" }
+          "APP_VERSION=$v" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "Version: $v"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r packaging/requirements-build.txt
+
+      - name: PyInstaller (one-folder)
+        run: pyinstaller --noconfirm --clean packaging/pyOraDesk.spec
+
+      # =====================================================================
+      #  SIGNING, PART 1: sign dist\PyOraDesk\PyOraDesk.exe BEFORE it is zipped
+      #  and wrapped by Inno Setup, so both the portable zip and the installed
+      #  app carry a signed exe.
+      # =====================================================================
+
+      # --- Option A: SignPath Foundation -----------------------------------
+      # Needs: secret SIGNPATH_API_TOKEN; variables SIGNPATH_ORGANIZATION_ID,
+      # SIGNPATH_PROJECT_SLUG, SIGNPATH_POLICY_SLUG (usually "release-signing").
+      # Artifact configurations "app-folder" and "installer" must exist in the
+      # SignPath project (XML in BUILDING.md).
+      - name: "[SignPath] upload unsigned app folder"
+        if: env.SIGNING_PROVIDER == 'signpath'
+        id: unsigned-app
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-app
+          path: dist/PyOraDesk/
+
+      - name: "[SignPath] sign PyOraDesk.exe"
+        if: env.SIGNING_PROVIDER == 'signpath'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          artifact-configuration-slug: app-folder
+          github-artifact-id: ${{ steps.unsigned-app.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: dist/PyOraDesk-signed
+
+      - name: "[SignPath] replace app folder with signed copy"
+        if: env.SIGNING_PROVIDER == 'signpath'
+        shell: pwsh
+        run: |
+          Remove-Item dist/PyOraDesk -Recurse -Force
+          Move-Item dist/PyOraDesk-signed dist/PyOraDesk
+
+      # --- Option B: Azure Artifact Signing --------------------------------
+      # Needs: secrets AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID
+      # (OIDC federated credential for this repo); variables AZURE_SIGNING_ENDPOINT
+      # (e.g. https://eus.codesigning.azure.net/), AZURE_SIGNING_ACCOUNT,
+      # AZURE_CERT_PROFILE.
+      - name: "[Azure] login"
+        if: env.SIGNING_PROVIDER == 'azure'
+        uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: "[Azure] sign PyOraDesk.exe"
+        if: env.SIGNING_PROVIDER == 'azure'
+        uses: azure/artifact-signing-action@v2
+        with:
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_CERT_PROFILE }}
+          files-folder: ${{ github.workspace }}\dist\PyOraDesk
+          files-folder-filter: exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
+      # =====================================================================
+
+      - name: Portable zip
+        shell: pwsh
+        run: Compress-Archive -Path dist/PyOraDesk -DestinationPath "dist/PyOraDesk-$env:APP_VERSION-portable.zip"
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+          }
+
+      - name: Build installer
+        shell: pwsh
+        run: '& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$env:APP_VERSION" packaging\installer.iss'
+
+      # =====================================================================
+      #  SIGNING, PART 2: sign the finished setup.exe
+      # =====================================================================
+      - name: "[SignPath] upload unsigned installer"
+        if: env.SIGNING_PROVIDER == 'signpath'
+        id: unsigned-installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-installer
+          path: dist/installer/*.exe
+
+      - name: "[SignPath] sign setup.exe"
+        if: env.SIGNING_PROVIDER == 'signpath'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          artifact-configuration-slug: installer
+          github-artifact-id: ${{ steps.unsigned-installer.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: dist/installer   # overwrites the unsigned exe
+
+      - name: "[Azure] sign setup.exe"
+        if: env.SIGNING_PROVIDER == 'azure'
+        uses: azure/artifact-signing-action@v2
+        with:
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_CERT_PROFILE }}
+          files-folder: ${{ github.workspace }}\dist\installer
+          files-folder-filter: exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
+      # =====================================================================
+
+      - name: Checksums
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem dist/installer/*.exe) + @(Get-ChildItem dist/*-portable.zip)
+          $files | ForEach-Object {
+            "{0}  {1}" -f (Get-FileHash $_ -Algorithm SHA256).Hash.ToLower(), $_.Name
+          } | Out-File dist/SHA256SUMS.txt -Encoding ascii
+          Get-Content dist/SHA256SUMS.txt
+
+      - name: Keep build output as a run artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: PyOraDesk-${{ env.APP_VERSION }}
+          path: |
+            dist/installer/*.exe
+            dist/*-portable.zip
+            dist/SHA256SUMS.txt
+
+      - name: Create draft GitHub Release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v3
+        with:
+          draft: true
+          generate_release_notes: true
+          files: |
+            dist/installer/*.exe
+            dist/*-portable.zip
+            dist/SHA256SUMS.txt

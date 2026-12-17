@@ -1,0 +1,4 @@
+# Runtime dependencies of pyOraDesk.py
+oracledb>=2.0
+keyring>=24
+tksheet>=7,<8
